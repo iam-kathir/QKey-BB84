@@ -1,19 +1,18 @@
-"""app.py — Bespoke Quantum Optics Laboratory & Telemetry Dashboard for BB84.
+"""app.py — Enhanced Modern Quantum Optics Laboratory UI for QKey (BB84).
 
-Designed under the frontend-design skill guidelines:
-- Aesthetic: Deep-Space Quantum Optical Bench / High-Precision Laboratory Terminal
-- Typography: Orbitron (Display), Syne (Headings), JetBrains Mono (Telemetry/Math)
-- Color Palette: Deep void (#050811), ionized cyan (#00F2FE), laser emerald (#00FFA3),
-  quantum purple (#A855F7), alert crimson (#FF2E63), telemetry amber (#FFB800)
-- Interactive Laser Optical Bench (SVG Photonic Path, E-Field Polarization Vector, QBER Gauge)
-- Monospace cryptographic candidate key terminal with nibble parity verification
+Refined and hardened under EGM (Engineering Goldfish Matrix) principles:
+- Robust seed validation & overflow prevention
+- Clamped qubit inspector indices across dynamic pulse counts
+- Scientific accuracy: mutually unbiased bases (MUB), exact bit matching, honest candidate key framing
+- Dynamic threshold galvanometer gauge
+- Full and filtered transmission CSV export options
 """
 
 import streamlit as st
 import pandas as pd
-import numpy as np
 from bb84 import (
     DEFAULT_THRESHOLD,
+    MAX_SEED,
     build_table,
     get_qubit_circuit,
     get_state_symbol,
@@ -23,186 +22,31 @@ from bb84 import (
 # Page configuration
 st.set_page_config(
     page_title="QKey — Quantum Optics Laboratory",
-    page_icon="⚛️",
+    page_icon=":material/science:",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 # Initialize Session State
 st.session_state.setdefault("runs", {})
 st.session_state.setdefault("last_mode", None)
 
-# Inject Google Fonts and Bespoke Quantum Lab Stylesheet
-st.html(
-    """
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Orbitron:wght@500;700;800;900&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
-
-    <style>
-    /* Quantum Lab Aesthetic Overrides */
-    :root {
-        --void-bg: #050811;
-        --card-bg: rgba(13, 20, 36, 0.75);
-        --border-glow: rgba(0, 242, 254, 0.18);
-        --cyan-laser: #00F2FE;
-        --emerald-laser: #00FFA3;
-        --purple-quantum: #A855F7;
-        --alert-crimson: #FF2E63;
-        --telemetry-amber: #FFB800;
-        --text-dim: #94A3B8;
-        --text-bright: #F8FAFC;
-    }
-
-    /* Ambient Quantum Grid */
-    .stApp {
-        background: radial-gradient(circle at 50% 0%, #0d172e 0%, #050811 75%),
-                    linear-gradient(rgba(0, 242, 254, 0.02) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(0, 242, 254, 0.02) 1px, transparent 1px);
-        background-size: 100% 100%, 40px 40px, 40px 40px;
-        color: var(--text-bright);
-        font-family: 'Syne', sans-serif;
-    }
-
-    /* Hero Command Banner */
-    .lab-banner {
-        background: linear-gradient(135deg, rgba(13, 22, 44, 0.85) 0%, rgba(8, 12, 24, 0.95) 100%);
-        border: 1px solid var(--border-glow);
-        border-radius: 14px;
-        padding: 24px 32px;
-        margin-bottom: 24px;
-        position: relative;
-        overflow: hidden;
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    }
-    .lab-banner::before {
-        content: "";
-        position: absolute;
-        top: 0; left: 0; right: 0; height: 2px;
-        background: linear-gradient(90deg, transparent, var(--cyan-laser), var(--emerald-laser), transparent);
-    }
-    .lab-title {
-        font-family: 'Orbitron', monospace;
-        font-size: 2.1rem;
-        font-weight: 800;
-        letter-spacing: 1.5px;
-        margin: 0;
-        background: linear-gradient(90deg, #FFFFFF 0%, #00F2FE 50%, #00FFA3 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        text-transform: uppercase;
-    }
-    .lab-subtitle {
-        color: var(--text-dim);
-        font-size: 0.95rem;
-        margin-top: 6px;
-        font-family: 'Syne', sans-serif;
-        letter-spacing: 0.5px;
-    }
-
-    /* Status Pill Badges */
-    .telemetry-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: rgba(0, 242, 254, 0.08);
-        border: 1px solid rgba(0, 242, 254, 0.25);
-        color: var(--cyan-laser);
-        padding: 4px 12px;
-        border-radius: 9999px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-    }
-
-    /* Optical Bench Display */
-    .optical-bench {
-        background: rgba(8, 12, 24, 0.85);
-        border: 1px solid rgba(0, 242, 254, 0.2);
-        border-radius: 12px;
-        padding: 20px;
-        margin: 16px 0;
-        box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.6);
-    }
-
-    /* Gauge & Telemetry Box */
-    .gauge-container {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        background: rgba(13, 20, 36, 0.7);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px;
-        padding: 20px;
-    }
-
-    /* Monospace Distillation Terminal */
-    .distill-terminal {
-        background: #04060C;
-        border: 1px solid rgba(0, 255, 163, 0.25);
-        border-radius: 10px;
-        padding: 16px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.88rem;
-        color: var(--emerald-laser);
-        box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.8);
-        word-break: break-all;
-        line-height: 1.6;
-    }
-    .distill-terminal-alice {
-        color: var(--cyan-laser);
-        border-color: rgba(0, 242, 254, 0.25);
-    }
-
-    /* Metric Cards Override */
-    div[data-testid="stMetric"] {
-        background: rgba(13, 20, 36, 0.65) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 10px !important;
-        padding: 14px 18px !important;
-    }
-    div[data-testid="stMetricLabel"] {
-        font-family: 'Syne', sans-serif !important;
-        font-size: 0.8rem !important;
-        text-transform: uppercase !important;
-        letter-spacing: 0.8px !important;
-        color: var(--text-dim) !important;
-    }
-    div[data-testid="stMetricValue"] {
-        font-family: 'Orbitron', monospace !important;
-        font-size: 1.8rem !important;
-        color: #FFFFFF !important;
-    }
-    </style>
-    """
-)
-
-# Hero Command Banner
-st.html(
-    """
-    <div class="lab-banner">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-            <div>
-                <h1 class="lab-title">QKey // Quantum Optics Bench</h1>
-                <div class="lab-subtitle">Single-Photon BB84 Protocol Simulation & Eavesdropping Interception Lab</div>
-            </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <span class="telemetry-pill">● AerSimulator Engine</span>
-                <span class="telemetry-pill">λ = 1550nm Telecom</span>
-                <span class="telemetry-pill">Shor-Preskill Threshold</span>
-            </div>
-        </div>
-    </div>
-    """
-)
+# Hero Header Banner
+with st.container(border=True):
+    col_title, col_meta = st.columns([3, 1], vertical_alignment="center")
+    with col_title:
+        st.title("QKey // Quantum Optics Bench")
+        st.caption("Classroom quantum simulation of the BB84 protocol on **Qiskit AerSimulator** with eavesdropping disturbance analysis.")
+    with col_meta:
+        with st.container(horizontal=True):
+            st.badge("AerSimulator", icon=":material/bolt:")
+            st.badge("BB84 Protocol", icon=":material/shield:")
 
 # Laboratory Tabs
 tab_lab, tab_optics, tab_analytics, tab_theory = st.tabs(
     [
         ":material/tune: Control Console",
-        ":material/biotech: Optical Bench & Circuit Inspector",
+        ":material/biotech: Photonic Path & Circuit Inspector",
         ":material/speed: Telemetry & Disturbance Analytics",
         ":material/menu_book: Physics & Protocol Theory",
     ]
@@ -216,28 +60,43 @@ with tab_lab:
 
     with col_control:
         with st.container(border=True):
-            st.markdown("### 🎛️ Emission Parameters")
+            st.subheader("Transmission parameters", anchor=False)
 
             n_qubits = st.segmented_control(
                 "Photon Pulse Count (N)",
                 options=[100, 500, 1000],
                 default=500,
-                help="Total single-photon pulses transmitted through the optical fiber.",
+                help="Total single photons prepared and transmitted from Alice to Bob.",
             ) or 500
 
             mode_label = st.segmented_control(
-                "Optical Line Status",
-                options=["Clean Fiber (No Eve)", "Tapped Fiber (Eve Intercept)"],
-                default="Clean Fiber (No Eve)",
-                help="Configure whether an adversary has spliced an intercept-resend tap into the optical line.",
-            ) or "Clean Fiber (No Eve)"
+                "Channel condition",
+                options=["Without Eve (Clean Line)", "With Eve (Intercept-Resend)"],
+                default="Without Eve (Clean Line)",
+                help="Configure whether Eve intercepts, measures, and resends photons along the channel.",
+            ) or "Without Eve (Clean Line)"
 
-            is_eve = "Eve" in mode_label
+            is_eve = "With Eve" in mode_label
             mode_key = "With Eve" if is_eve else "Without Eve"
 
             col_s1, col_s2 = st.columns(2)
+            seed_valid = True
+            parsed_seed = None
+
             with col_s1:
-                seed_str = st.text_input("Laser Seed", value="", placeholder="Random Entropy")
+                seed_str = st.text_input("Random Seed (Optional)", value="", placeholder="Leave blank for random")
+                if seed_str.strip():
+                    try:
+                        val = int(seed_str.strip())
+                        if val < 0 or val > MAX_SEED:
+                            st.error(f"Seed must be between 0 and {MAX_SEED}.", icon=":material/error:")
+                            seed_valid = False
+                        else:
+                            parsed_seed = val
+                    except ValueError:
+                        st.error("Invalid integer seed.", icon=":material/error:")
+                        seed_valid = False
+
             with col_s2:
                 thresh_pct = st.number_input(
                     "QBER Limit (%)",
@@ -245,19 +104,8 @@ with tab_lab:
                     max_value=35.0,
                     value=float(DEFAULT_THRESHOLD * 100.0),
                     step=1.0,
+                    help="Illustrative threshold: maximum allowed error rate on disclosed test bits before aborting.",
                 )
-
-            parsed_seed = None
-            if seed_str.strip():
-                try:
-                    parsed_seed = int(seed_str.strip())
-                    if parsed_seed < 0:
-                        st.error("Seed must be non-negative.")
-                        parsed_seed = None
-                except ValueError:
-                    st.error("Invalid integer seed.")
-                    parsed_seed = None
-
             thresh_fraction = thresh_pct / 100.0
 
             fire_btn = st.button(
@@ -268,25 +116,26 @@ with tab_lab:
             )
 
             if fire_btn:
-                with st.spinner("Modulating laser pulses & running Qiskit Aer simulation..."):
-                    res = run_bb84(
-                        n=int(n_qubits),
-                        with_eve=is_eve,
-                        seed=parsed_seed,
-                        threshold=thresh_fraction,
-                    )
-                    st.session_state["runs"][mode_key] = res
-                    st.session_state["last_mode"] = mode_key
+                if not seed_valid:
+                    st.error("Please correct the random seed before running.", icon=":material/warning:")
+                else:
+                    with st.spinner("Executing quantum circuits on AerSimulator..."):
+                        res = run_bb84(
+                            n=int(n_qubits),
+                            with_eve=is_eve,
+                            seed=parsed_seed,
+                            threshold=thresh_fraction,
+                        )
+                        st.session_state["runs"][mode_key] = res
+                        st.session_state["last_mode"] = mode_key
 
         with st.container(border=True):
-            st.markdown("#### 🔬 Physical Bench Configuration")
+            st.markdown("#### 🔬 Key Derivation Formula")
+            st.latex(r"N \text{ (Total)} \xrightarrow{\text{Sifting}} M \text{ (Matched)} \xrightarrow{- K \text{ (Test)}} L \text{ (Key)} = M - K")
             st.caption(
-                """
-                - **Alice Modulator**: Polarization-maintaining fiber coupled to Electro-Optic Pockels Cell.
-                - **Bases**: $Z$-basis ($0^\circ / 90^\circ$ linear) and $X$-basis ($45^\circ / 135^\circ$ diagonal).
-                - **Channel**: Single-mode dark fiber, attenuation-free classroom simulator.
-                - **Bob Detector**: Wollaston polarizing prism with InGaAs Single Photon Avalanche Diodes (SPADs).
-                """
+                "- **Sifting**: Discards non-matching bases (~50% retention rate).\n"
+                "- **Test Sample**: 25% of sifted bits are publicly disclosed to estimate QBER.\n"
+                "- **Candidate Key**: Formed strictly from non-disclosed sifted bits."
             )
 
     with col_feed:
@@ -298,16 +147,16 @@ with tab_lab:
 
         if active_run is None:
             st.info(
-                "Configure parameters on the left and click **EMIT PHOTON PULSES** to initiate quantum transmission.",
+                "Configure parameters on the left and click **EMIT PHOTON PULSES** to transmit qubits.",
                 icon=":material/info:",
             )
         else:
             cur_mode = "With Eve" if active_run["with_eve"] else "Without Eve"
+            run_thresh_pct = active_run["threshold"] * 100.0
 
-            # Telemetry Stage Flow
             with st.container(border=True):
-                st.markdown(f"### 📡 Optical Transit Log — {cur_mode}")
-                st.caption(f"Reproducible Quantum Entropy Seed: `{active_run['seed']}` | Injected Pulses: `{active_run['n_qubits']}`")
+                st.subheader(f"Transmission Flow: {cur_mode}", anchor=False)
+                st.caption(f"Quantum Seed: `{active_run['seed']}` | Qubits Sent: `{active_run['n_qubits']}` | Tested Threshold: `{run_thresh_pct:.1f}%`")
 
                 n_val = active_run["n_qubits"]
                 n_sift = active_run["n_sifted"]
@@ -317,25 +166,38 @@ with tab_lab:
                 has_eve = active_run["with_eve"]
 
                 st.markdown(
-                    f"""
-                    * **Pulse Generation**: Alice fired `{n_val}` laser pulses, independently randomized across $Z$ and $X$ bases.
-                    * **Optical Transit**: {"🚨 **Adversary Intercept**: Eve tapped the fiber, collapsed superpositions with destructive projections, and regenerated synthetic states." if has_eve else "✨ **Clean Line**: Photons traversed an unperturbed optical line."}
-                    * **Coincidence Detection**: Bob measured in independent random bases. Classical sifting identified **`{n_sift}` matching bases** (Sifting efficiency: `{(n_sift/n_val)*100:.1f}%`).
-                    """
+                    f"1. **Alice State Preparation**: Generated `{n_val}` random bits and encoded them into physical states ($|0\\rangle, |1\\rangle, |+\\rangle, |-\\rangle$).\n"
+                    f"2. **Channel Transmission**: "
+                    + (
+                        f"**Eve intercepted** all `{n_val}` qubits, collapsed states in random bases, and resent newly prepared states.\n"
+                        if has_eve
+                        else "Traversed undisturbed ideal quantum optical channel.\n"
+                    )
+                    + f"3. **Bob Measurement**: Bob measured all incoming qubits in independent random bases.\n"
+                    f"4. **Basis Sifting**: Classical basis comparison revealed **`{n_sift}` matching bases** (~{(n_sift/n_val)*100:.1f}% sifting rate).\n"
                 )
 
                 if status_val == "insufficient":
-                    st.warning("Sample size below statistical threshold (<40 sifted bits or <10 test bits).", icon=":material/warning:")
+                    st.warning(
+                        "Sample too small (< 40 sifted bits or < 10 test bits); no test sample disclosed.",
+                        icon=":material/warning:",
+                    )
                 else:
-                    st.markdown(f"* **Disclosed Test Sample**: Disclosed `{n_tst}` random sifted bits (~25%) to inspect channel disturbance.")
+                    st.markdown(f"5. **Test Sample**: Disclosed `{n_tst}` random sifted bits (~25%) to inspect channel disturbance.")
                     if status_val == "accept":
-                        st.success(f"**CANDIDATE KEY DISTILLED**: Measured QBER did not exceed {thresh_pct:.1f}%. A candidate key of **{k_len} bits** is securely retained.", icon=":material/lock:")
+                        st.success(
+                            f"6. **Protocol Accepted**: Measured QBER did not exceed {run_thresh_pct:.1f}%. A candidate key of **{k_len} bits** is retained.",
+                            icon=":material/check_circle:",
+                        )
                     else:
-                        st.error(f"**CHANNEL DISTURBANCE DETECTED**: Measured QBER exceeded {thresh_pct:.1f}%. Candidate key was instantly destroyed.", icon=":material/gpp_bad:")
+                        st.error(
+                            f"6. **Protocol Aborted**: Measured QBER exceeded {run_thresh_pct:.1f}%. Excessive disturbance detected; candidate key discarded.",
+                            icon=":material/cancel:",
+                        )
 
-            # Transmission Table Studio
+            # Telemetry Table Studio
             with st.container(border=True):
-                st.markdown("### 🧬 Quantum Bit Telemetry Table")
+                st.subheader("Quantum Bit Telemetry Table", anchor=False)
                 f1, f2 = st.columns([3, 1], vertical_alignment="bottom")
                 with f1:
                     filter_choice = st.segmented_control(
@@ -349,41 +211,54 @@ with tab_lab:
                 raw_df = build_table(active_run)
 
                 if filter_choice == "Sifted Bits":
-                    raw_df = raw_df[raw_df["Basis match"] == "✓"]
+                    display_filtered_df = raw_df[raw_df["Basis match"] == "✓"]
                 elif filter_choice == "Candidate Key Bits":
-                    raw_df = raw_df[raw_df["Protocol Role"].str.contains("Candidate Key", na=False)]
+                    display_filtered_df = raw_df[raw_df["Protocol Role"].str.contains("Candidate Key", na=False)]
                 elif filter_choice == "Disclosed Test Bits":
-                    raw_df = raw_df[raw_df["Protocol Role"].str.contains("Disclosed Test", na=False)]
+                    display_filtered_df = raw_df[raw_df["Protocol Role"].str.contains("Disclosed Test", na=False)]
                 elif filter_choice == "Disturbed Pulses":
-                    raw_df = raw_df[raw_df["Bit agreement"] == "✗"]
+                    display_filtered_df = raw_df[raw_df["Bit agreement"] == "✗"]
+                else:
+                    display_filtered_df = raw_df
 
-                display_df = raw_df if rows_choice == "All" else raw_df.head(int(rows_choice))
+                final_df = display_filtered_df if rows_choice == "All" else display_filtered_df.head(int(rows_choice))
                 st.dataframe(
-                    display_df,
+                    final_df,
                     width="stretch",
                     hide_index=True,
                     alt="Quantum transmission telemetry table",
                 )
 
-                csv_bytes = raw_df.to_csv(index=False).encode("utf-8")
-                st.download_button(
-                    label="Download Telemetry Log (CSV)",
-                    data=csv_bytes,
-                    file_name=f"telemetry_{cur_mode.lower().replace(' ', '_')}_seed{active_run['seed']}.csv",
-                    mime="text/csv",
-                    icon=":material/download:",
-                )
+                col_dl1, col_dl2 = st.columns(2)
+                with col_dl1:
+                    full_csv = raw_df.to_csv(index=False).encode("utf-8")
+                    st.download_button(
+                        label="Download Full Transmission Log (CSV)",
+                        data=full_csv,
+                        file_name=f"full_telemetry_{cur_mode.lower().replace(' ', '_')}_seed{active_run['seed']}.csv",
+                        mime="text/csv",
+                        icon=":material/download:",
+                    )
+                with col_dl2:
+                    if filter_choice != "All Pulses":
+                        filtered_csv = display_filtered_df.to_csv(index=False).encode("utf-8")
+                        st.download_button(
+                            label=f"Download Filtered Log ({len(display_filtered_df)} rows)",
+                            data=filtered_csv,
+                            file_name=f"filtered_{filter_choice.lower().replace(' ', '_')}_seed{active_run['seed']}.csv",
+                            mime="text/csv",
+                        )
 
 # ==============================================================================
-# TAB 2: Optical Bench & Circuit Inspector
+# TAB 2: Photonic Path & Circuit Inspector
 # ==============================================================================
 with tab_optics:
-    st.subheader("🔬 Photonic Path & Circuit Analyzer", anchor=False)
-    st.caption("Inspect photon state transitions and the underlying single-qubit Qiskit circuits.")
+    st.subheader("Single-Qubit State & Circuit Inspector", anchor=False)
+    st.caption("Inspect individual photon state transitions and the underlying single-qubit Qiskit circuits.")
 
     last_mode = st.session_state["last_mode"]
     if not last_mode or last_mode not in st.session_state["runs"]:
-        st.info("Emit photon pulses in the Control Console to inspect physical apparatus.", icon=":material/info:")
+        st.info("Execute a simulation in the Control Console first.", icon=":material/info:")
     else:
         run_data = st.session_state["runs"][last_mode]
         n_total = run_data["n_qubits"]
@@ -391,13 +266,14 @@ with tab_optics:
         col_qsel, col_qvis = st.columns([1, 2], gap="medium")
         with col_qsel:
             with st.container(border=True):
-                qubit_idx = st.number_input(
-                    f"Select Photon Pulse Index (0 to {n_total - 1}):",
+                raw_idx = st.number_input(
+                    f"Select Qubit Index (0 to {n_total - 1}):",
                     min_value=0,
                     max_value=n_total - 1,
                     value=0,
                     step=1,
                 )
+                qubit_idx = min(int(raw_idx), n_total - 1)
 
                 a_bit = int(run_data["alice_bits"][qubit_idx])
                 a_basis = int(run_data["alice_bases"][qubit_idx])
@@ -408,81 +284,81 @@ with tab_optics:
                 e_basis = int(run_data["eve_bases"][qubit_idx]) if has_eve else None
                 e_bit = int(run_data["eve_bits"][qubit_idx]) if has_eve else None
 
-                basis_labels = {0: "Z (Rectilinear 0°/90°)", 1: "X (Diagonal 45°/135°)"}
+                basis_labels = {0: "Z (Computational)", 1: "X (Diagonal)"}
                 a_state = get_state_symbol(a_bit, a_basis)
                 is_sifted = (a_basis == b_basis)
 
-                st.markdown(f"**Prepared Quantum State:** `{a_state}`")
+                st.markdown(f"**Prepared State:** `{a_state}`")
                 st.markdown(f"**Basis Matching Status:** `{'✓ Sifted' if is_sifted else '✗ Discarded'}`")
 
-                # Physical polarization angle
-                angles = {(0, 0): "0° (Horizontal |H⟩)", (1, 0): "90° (Vertical |V⟩)", (0, 1): "45° (Diagonal |D⟩)", (1, 1): "135° (Anti-diagonal |A⟩)"}
-                st.markdown(f"**Polarization Vector:** `{angles.get((a_bit, a_basis))}`")
+                # Polarization description
+                polarization_map = {
+                    (0, 0): "Horizontal (|0⟩)",
+                    (1, 0): "Vertical (|1⟩)",
+                    (0, 1): "Diagonal (|+⟩)",
+                    (1, 1): "Anti-Diagonal (|−⟩)",
+                }
+                st.markdown(f"**Polarization Vector:** `{polarization_map.get((a_bit, a_basis))}`")
 
         with col_qvis:
             with st.container(border=True):
-                st.markdown("#### ⚡ Physical Apparatus Telemetry")
+                st.markdown("#### Apparatus Telemetry")
                 c1, c2, c3 = st.columns(3)
                 with c1:
-                    st.metric("Alice Pockels Cell", f"State {a_state}", f"Bit {a_bit}", border=True)
+                    st.metric("Alice Preparation", f"State {a_state}", f"Bit {a_bit}", border=True)
                 with c2:
                     if has_eve:
                         e_state = get_state_symbol(e_bit, e_basis)
-                        st.metric("Eve Beam Splitter", f"Tapped {e_state}", f"Measured {e_bit}", border=True)
+                        eve_disturbed = (a_basis != e_basis)
+                        st.metric(
+                            "Eve Intercept",
+                            f"State {e_state}",
+                            "Collapsed" if eve_disturbed else "Preserved",
+                            border=True,
+                        )
                     else:
-                        st.metric("Optical Channel", "Clear Fiber", "Zero Absorption", border=True)
+                        st.metric("Quantum Channel", "Clear Fiber", "Ideal Transit", border=True)
                 with c3:
-                    st.metric("Bob APD Detector", f"Measured {b_bit}", f"{'Agreed' if a_bit == b_bit else 'Disturbed'}", border=True)
+                    if is_sifted:
+                        bit_status = "Agreed" if a_bit == b_bit else "Disturbed"
+                    else:
+                        bit_status = "N/A (Basis Mismatch)"
+                    st.metric("Bob Measurement", f"Bit {b_bit}", bit_status, border=True)
 
-        # Interactive SVG Optical Bench Diagram
-        st.markdown("#### 📐 Photonic Beamline Architecture")
-        eve_color = "#FF2E63" if has_eve else "#00F2FE"
-        eve_label = "Eve Beam Splitter Tap" if has_eve else "Direct Fiber Line"
-        beam_pulse = "#00FFA3" if (a_bit == b_bit and is_sifted) else ("#FF2E63" if (is_sifted and a_bit != b_bit) else "#00F2FE")
+        # SVG Beamline Diagram
+        st.markdown("#### Optical Beamline Path")
+        eve_color = "#EF4444" if has_eve else "#38BDF8"
+        eve_text = "Eve Intercept Tap" if has_eve else "Undisturbed Channel"
+        beam_pulse = "#10B981" if (a_bit == b_bit and is_sifted) else ("#EF4444" if (is_sifted and a_bit != b_bit) else "#38BDF8")
 
         svg_diagram = f"""
-        <div style="background: #040711; border: 1px solid rgba(0, 242, 254, 0.2); border-radius: 10px; padding: 15px; text-align: center;">
-            <svg viewBox="0 0 850 160" width="100%" height="160" style="font-family: 'JetBrains Mono', monospace; font-size: 11px;">
-                <defs>
-                    <linearGradient id="laserBeam" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stop-color="#00F2FE" stop-opacity="0.9"/>
-                        <stop offset="50%" stop-color="{beam_pulse}" stop-opacity="1"/>
-                        <stop offset="100%" stop-color="{beam_pulse}" stop-opacity="0.9"/>
-                    </linearGradient>
-                    <filter id="glow">
-                        <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-                        <feMerge>
-                            <feMergeNode in="coloredBlur"/>
-                            <feMergeNode in="SourceGraphic"/>
-                        </feMerge>
-                    </filter>
-                </defs>
-                <!-- Laser beamline -->
-                <line x1="120" y1="80" x2="720" y2="80" stroke="url(#laserBeam)" stroke-width="4" filter="url(#glow)"/>
+        <div style="background: rgba(13, 20, 36, 0.7); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; padding: 15px; text-align: center;">
+            <svg viewBox="0 0 850 160" width="100%" height="160" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px;">
+                <line x1="120" y1="80" x2="720" y2="80" stroke="{beam_pulse}" stroke-width="4"/>
                 
-                <!-- Alice Station -->
-                <rect x="20" y="30" width="100" height="100" rx="8" fill="#0D162C" stroke="#00F2FE" stroke-width="1.5"/>
-                <text x="70" y="65" fill="#00F2FE" font-weight="bold" text-anchor="middle">ALICE</text>
-                <text x="70" y="85" fill="#E2E8F0" text-anchor="middle">Laser + HWP</text>
-                <text x="70" y="105" fill="#00FFA3" font-weight="bold" text-anchor="middle">{a_state}</text>
+                <!-- Alice -->
+                <rect x="20" y="30" width="100" height="100" rx="8" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+                <text x="70" y="65" fill="#38BDF8" font-weight="bold" text-anchor="middle">ALICE</text>
+                <text x="70" y="85" fill="#E2E8F0" text-anchor="middle">State Prep</text>
+                <text x="70" y="105" fill="#10B981" font-weight="bold" text-anchor="middle">{a_state}</text>
 
-                <!-- Eve Tap -->
-                <rect x="360" y="25" width="120" height="110" rx="8" fill="#131024" stroke="{eve_color}" stroke-width="1.5"/>
-                <text x="420" y="55" fill="{eve_color}" font-weight="bold" text-anchor="middle">EVE STATION</text>
-                <text x="420" y="80" fill="#94A3B8" text-anchor="middle">{eve_label}</text>
-                <text x="420" y="105" fill="{eve_color}" text-anchor="middle">{"State Collapsed!" if has_eve else "Passive Transit"}</text>
+                <!-- Eve -->
+                <rect x="360" y="25" width="120" height="110" rx="8" fill="#1E293B" stroke="{eve_color}" stroke-width="1.5"/>
+                <text x="420" y="55" fill="{eve_color}" font-weight="bold" text-anchor="middle">EVE TAP</text>
+                <text x="420" y="80" fill="#94A3B8" text-anchor="middle">{eve_text}</text>
+                <text x="420" y="105" fill="{eve_color}" text-anchor="middle">{"Basis Mismatch Collapse" if (has_eve and a_basis != e_basis) else ("Basis Matched" if has_eve else "Passive Line")}</text>
 
-                <!-- Bob Station -->
-                <rect x="720" y="30" width="100" height="100" rx="8" fill="#0D162C" stroke="#00FFA3" stroke-width="1.5"/>
-                <text x="770" y="65" fill="#00FFA3" font-weight="bold" text-anchor="middle">BOB</text>
-                <text x="770" y="85" fill="#E2E8F0" text-anchor="middle">Prism + SPAD</text>
-                <text x="770" y="105" fill="#00FFA3" font-weight="bold" text-anchor="middle">Bit {b_bit}</text>
+                <!-- Bob -->
+                <rect x="720" y="30" width="100" height="100" rx="8" fill="#1E293B" stroke="#10B981" stroke-width="1.5"/>
+                <text x="770" y="65" fill="#10B981" font-weight="bold" text-anchor="middle">BOB</text>
+                <text x="770" y="85" fill="#E2E8F0" text-anchor="middle">Detector</text>
+                <text x="770" y="105" fill="#10B981" font-weight="bold" text-anchor="middle">Bit {b_bit}</text>
             </svg>
         </div>
         """
         st.html(svg_diagram)
 
-        st.markdown("#### 💻 Qiskit Aer Circuit Representation")
+        st.markdown("#### Qiskit Aer Circuit Representation")
         circuit_text = get_qubit_circuit(
             bit=a_bit,
             prep_basis=a_basis,
@@ -496,49 +372,52 @@ with tab_optics:
 # TAB 3: Telemetry & Disturbance Analytics
 # ==============================================================================
 with tab_analytics:
-    st.subheader("📊 Quantum Bit Error Rate (QBER) & Cryptographic Distillation", anchor=False)
+    st.subheader("Statistical Analysis & Disturbance Verification", anchor=False)
 
     last_mode = st.session_state["last_mode"]
     if not last_mode or last_mode not in st.session_state["runs"]:
-        st.info("Execute a simulation in the Control Console to inspect statistical analytics.", icon=":material/info:")
+        st.info("Execute a simulation in the Control Console to view statistical metrics.", icon=":material/info:")
     else:
         run = st.session_state["runs"][last_mode]
+        run_threshold = run["threshold"]
 
-        # Metric Tiles
+        # Metric Cards Row
         with st.container(horizontal=True):
-            st.metric("Total Photons Emitted", f"{run['n_qubits']}", border=True, height="stretch")
+            st.metric("Total Qubits Sent", f"{run['n_qubits']}", border=True, height="stretch")
             sift_pct = (run["n_sifted"] / run["n_qubits"]) * 100.0
-            st.metric("Sifted Coincidences", f"{run['n_sifted']}", f"{sift_pct:.1f}% rate", delta_description="target ~50%", border=True, height="stretch")
+            st.metric(
+                "Sifted Bits",
+                f"{run['n_sifted']}",
+                f"{sift_pct:.1f}% rate",
+                delta_description="target ~50%",
+                border=True,
+                height="stretch",
+            )
             qber_str = f"{run['qber']*100.0:.1f}%" if run["qber"] is not None else "Insufficient"
             st.metric("Estimated QBER", qber_str, border=True, height="stretch")
-            k_len_disp = str(run["key_length"]) if run["status"] == "accept" else "0"
-            st.metric("Distilled Candidate Key", f"{k_len_disp} bits", border=True, height="stretch")
+            k_len_disp = str(run["key_length"]) if run["status"] == "accept" else "—"
+            st.metric("Candidate Key Length", k_len_disp, border=True, height="stretch")
 
-        # Analog QBER Galvanometer Gauge (Custom SVG)
+        # Dynamic QBER Galvanometer Gauge
         if run["qber"] is not None:
             q_val = min(run["qber"] * 100.0, 50.0)
-            thresh_gauge = min(run["threshold"] * 100.0, 50.0)
-            
-            # Angle: 0% -> -90 deg, 50% -> +90 deg
+            thresh_gauge = min(run_threshold * 100.0, 50.0)
             needle_angle = -90 + (q_val / 50.0) * 180
             thresh_angle = -90 + (thresh_gauge / 50.0) * 180
 
-            st.markdown("#### 🧭 Quantum Channel Disturbance Galvanometer")
+            st.markdown("#### Quantum Channel Disturbance Gauge")
             gauge_html = f"""
-            <div class="gauge-container">
-                <svg width="340" height="180" viewBox="0 0 340 180" style="font-family: 'Orbitron', monospace;">
-                    <!-- Arc background -->
-                    <path d="M 40 150 A 130 130 0 0 1 300 150" fill="none" stroke="rgba(255, 255, 255, 0.1)" stroke-width="22" stroke-linecap="round"/>
-                    <!-- Safe zone arc (0 to threshold) -->
-                    <path d="M 40 150 A 130 130 0 0 1 170 20" fill="none" stroke="#00FFA3" stroke-width="8" stroke-dasharray="2, 6"/>
+            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(13, 20, 36, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 20px;">
+                <svg width="340" height="180" viewBox="0 0 340 180" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+                    <path d="M 40 150 A 130 130 0 0 1 300 150" fill="none" stroke="rgba(255, 255, 255, 0.1)" stroke-width="20" stroke-linecap="round"/>
                     <!-- Needle -->
                     <g transform="translate(170, 150) rotate({needle_angle})">
-                        <line x1="0" y1="0" x2="0" y2="-115" stroke="{'#00FFA3' if run['status'] == 'accept' else '#FF2E63'}" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="0" y1="0" x2="0" y2="-115" stroke="{'#10B981' if run['status'] == 'accept' else '#EF4444'}" stroke-width="4" stroke-linecap="round"/>
                         <circle cx="0" cy="0" r="8" fill="#FFFFFF"/>
                     </g>
                     <!-- Center label -->
                     <text x="170" y="140" fill="#FFFFFF" font-size="22" font-weight="bold" text-anchor="middle">{run['qber']*100.0:.1f}%</text>
-                    <text x="170" y="165" fill="#94A3B8" font-size="11" text-anchor="middle">ESTIMATED QBER (LIMIT: {run['threshold']*100.0:.1f}%)</text>
+                    <text x="170" y="165" fill="#94A3B8" font-size="11" text-anchor="middle">ESTIMATED QBER (THRESHOLD: {run_threshold*100.0:.1f}%)</text>
                 </svg>
             </div>
             """
@@ -547,7 +426,7 @@ with tab_analytics:
         # Distilled Binary Key View
         if run["status"] == "accept" and run["key_alice"] is not None:
             with st.container(border=True):
-                st.markdown("#### 🔑 Distilled Cryptographic Candidate Key")
+                st.markdown("#### Distilled Cryptographic Candidate Key")
                 alice_key_str = "".join(str(b) for b in run["key_alice"])
                 bob_key_str = "".join(str(b) for b in run["key_bob"])
 
@@ -557,12 +436,12 @@ with tab_analytics:
                 ca, cb = st.columns(2)
                 with ca:
                     st.caption(f"Alice Distilled Candidate Key ({len(alice_key_str)} bits total, first 128 shown):")
-                    st.html(f'<div class="distill-terminal distill-terminal-alice">{formatted_alice}</div>')
+                    st.code(formatted_alice, language="text")
                 with cb:
                     st.caption(f"Bob Distilled Candidate Key ({len(bob_key_str)} bits total, first 128 shown):")
-                    st.html(f'<div class="distill-terminal">{formatted_bob}</div>')
+                    st.code(formatted_bob, language="text")
 
-                keys_match_str = "100% PARITY MATCH" if run["keys_match"] else "PARITY MISMATCH"
+                keys_match_str = "100% EXACT BIT MATCH" if run["keys_match"] else "BIT MISMATCH"
                 st.caption(f"🔒 **Simulator Internal Audit:** Candidate key agreement: **{keys_match_str}**.")
 
         # Analytics Charts
@@ -574,7 +453,7 @@ with tab_analytics:
                     matching = run["n_test"] - run["n_errors"]
                     differing = run["n_errors"]
                     chart1_df = pd.DataFrame(
-                        {"Photons": [matching, differing]},
+                        {"Count": [matching, differing]},
                         index=["Matching (Coherent)", "Differing (Disturbed)"],
                     )
                     st.bar_chart(chart1_df, alt="Test sample matching versus differing photons")
@@ -595,9 +474,9 @@ with tab_analytics:
                 else:
                     st.info("Execute both 'Without Eve' and 'With Eve' to activate comparative disturbance telemetry.", icon=":material/lightbulb:")
 
-        # Caveats
+        # Careful technical framing
         with st.container(border=True):
-            st.markdown("#### 🛡️ Protocol Framing & Limitations")
+            st.markdown("#### Technical Notes & Honest Framing")
             st.caption(
                 "- **Sample estimate**: QBER is an estimate derived from a disclosed sample, not a confirmation of channel security.\n"
                 "- **Disturbance origin**: A high QBER indicates disturbance, which can arise from eavesdropping, channel noise, or implementation imperfections. It does not uniquely identify an eavesdropper.\n"
@@ -616,8 +495,7 @@ with tab_theory:
         st.subheader("Fundamental Quantum Principles of BB84", anchor=False)
         st.write(
             "The BB84 protocol was formulated by Charles Bennett and Gilles Brassard in 1984. Unlike classical cryptography, which relies on "
-            "unproven computational hardness assumptions (e.g. integer factorization or discrete logarithms), BB84 derives security from the "
-            "fundamental postulates of quantum mechanics."
+            "computational complexity assumptions, BB84 derives security from the fundamental postulates of quantum mechanics."
         )
 
     t_c1, t_c2 = st.columns(2)
@@ -631,10 +509,11 @@ with tab_theory:
 
     with t_c2:
         with st.container(border=True):
-            st.markdown("#### 2. Heisenberg Uncertainty & State Collapse")
+            st.markdown("#### 2. Mutually Unbiased Bases (MUB)")
             st.write(
-                "Measuring a quantum system in a basis incompatible with its preparation basis permanently collapses its state vector. "
-                "Any measurement by Eve irrevocably alters the photon's polarization."
+                "The computational basis $Z$ ({|0⟩, |1⟩}) and diagonal basis $X$ ({|+⟩, |−⟩}) are **mutually unbiased**. "
+                "Measuring a state prepared in basis $Z$ using basis $X$ yields a completely random outcome ($50\\%$ probability for each outcome), "
+                "irrevocably erasing the encoded information."
             )
 
     with st.container(border=True):
@@ -643,12 +522,12 @@ with tab_theory:
             """
             Under an intercept-resend attack:
             1. Alice prepares a photon in a random basis $A \\in \\{Z, X\\}$.
-            2. Eve measures in a random basis $E \\in \\{Z, X\\}$. Since $E$ is chosen independently, $P(E = A) = 0.5$ and $P(E \\neq A) = 0.5$.
-            3. When $E = A$ (probability $0.5$): Eve measures Alice's exact bit and resends it. Bob's measurement in basis $A$ yields $0\\%$ error.
-            4. When $E \\neq A$ (probability $0.5$): Eve projects the state into an orthogonal basis. When Bob subsequently measures in Alice's basis $A$, quantum superposition collapse yields an equal probability of measuring $0$ or $1$, introducing an error rate of $50\\%$.
+            2. Eve measures in an independently chosen basis $E \\in \\{Z, X\\}$. Thus $P(E = A) = 0.5$ and $P(E \\neq A) = 0.5$.
+            3. When $E = A$ (probability $0.5$): Eve measures Alice's exact bit and resends it. When Bob measures in Alice's basis $A$, he observes $0\\%$ error.
+            4. When $E \\neq A$ (probability $0.5$): Eve projects the state into the conjugate basis. When Bob subsequently measures in Alice's basis $A$, quantum superposition collapse yields an equal probability of measuring $0$ or $1$, introducing an error rate of $50\\%$.
 
             $$\\text{Total Error Rate (QBER)} = (0.50 \\times 0\\%) + (0.50 \\times 50\\%) = 25\\%$$
 
-            This 25% disturbance is an intrinsic physical signature of projective measurement collapse!
+            This 25% disturbance is an intrinsic physical signature of projective quantum measurement collapse!
             """
         )

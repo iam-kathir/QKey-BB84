@@ -14,6 +14,7 @@ TEST_FRACTION = 0.25          # Share of sifted bits disclosed for the QBER test
 MIN_SIFTED = 40               # Fewer sifted bits than this -> "insufficient"
 MIN_TEST = 10                 # Fewer test bits than this -> "insufficient"
 DEFAULT_THRESHOLD = 0.11      # Illustrative threshold, NOT a universal security limit
+MAX_SEED = 2**31 - 1          # 32-bit signed integer boundary for AerSimulator
 
 
 def prepare(qc: QuantumCircuit, bit: int, basis: int) -> None:
@@ -167,7 +168,9 @@ def run_bb84(
       5. (in analyze) Test sample positions
     """
     if seed is None:
-        seed = int(np.random.SeedSequence().entropy % (2**31 - 1))
+        seed = int(np.random.SeedSequence().entropy % MAX_SEED)
+    else:
+        seed = int(seed % MAX_SEED)
 
     rng = np.random.default_rng(seed)
 
@@ -180,7 +183,8 @@ def run_bb84(
     if with_eve:
         # Intercept-resend: Eve intercepts from Alice, then sends to Bob
         eve_bits = run_batch(alice_bits, alice_bases, eve_bases, seed=seed)
-        bob_bits = run_batch(eve_bits, eve_bases, bob_bases, seed=seed + 1_000_000)
+        bob_seed = (seed + 1_000_000) % MAX_SEED
+        bob_bits = run_batch(eve_bits, eve_bases, bob_bases, seed=bob_seed)
     else:
         eve_bases = None
         eve_bits = None
@@ -236,7 +240,7 @@ def get_qubit_circuit(
     eve_bit: int | None = None
 ) -> str:
     """Generate ASCII/text circuit diagram for an individual qubit transmission."""
-    if eve_basis is None:
+    if eve_basis is None or eve_bit is None:
         qc = QuantumCircuit(1, 1)
         prepare(qc, int(bit), int(prep_basis))
         qc.barrier()
@@ -284,14 +288,14 @@ def build_table(result: dict) -> pd.DataFrame:
     roles = []
     for i in range(n):
         if i in test_set:
-            roles.append("🧪 Disclosed Test")
+            roles.append("Disclosed Test")
         elif i in sifted_set:
             if result["status"] == "accept":
-                roles.append("🔑 Candidate Key")
+                roles.append("Candidate Key")
             else:
-                roles.append("⚠️ Aborted Key")
+                roles.append("Aborted Key")
         else:
-            roles.append("Discarded")
+            roles.append("Discarded (Mismatch)")
 
     data = {
         "Index": list(range(n)),

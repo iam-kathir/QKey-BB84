@@ -1,4 +1,5 @@
-"""test_bb84.py — Pytest suite covering all 9 required verification tests.
+"""test_bb84.py — Comprehensive Pytest suite covering BB84 protocol verification,
+state helpers, circuit generators, DataFrame construction, and boundary conditions.
 
 All tests use fixed seeds to ensure deterministic, flake-free execution.
 """
@@ -7,7 +8,11 @@ import numpy as np
 import pytest
 from bb84 import (
     DEFAULT_THRESHOLD,
+    MAX_SEED,
     analyze,
+    build_table,
+    get_qubit_circuit,
+    get_state_symbol,
     run_batch,
     run_bb84,
 )
@@ -164,3 +169,69 @@ def test_9_eve_resends_own_result():
     # Eve measures in wrong basis ~50% of the time, and when wrong, her bit is random (50% error)
     # Overall diff rate ~ 0.50 * 0.50 = 0.25 (expected 20% to 30%)
     assert 0.20 <= eve_alice_diff <= 0.30, f"Eve-Alice diff: {eve_alice_diff}"
+
+
+def test_10_circuit_and_state_helpers():
+    """10. Test get_state_symbol and get_qubit_circuit helpers."""
+    # Test state symbols
+    assert get_state_symbol(0, 0) == "|0⟩"
+    assert get_state_symbol(1, 0) == "|1⟩"
+    assert get_state_symbol(0, 1) == "|+⟩"
+    assert get_state_symbol(1, 1) == "|−⟩"
+
+    # Circuit without Eve
+    c_no_eve = get_qubit_circuit(bit=1, prep_basis=1, meas_basis=1)
+    assert "X" in c_no_eve or "x" in c_no_eve
+    assert "H" in c_no_eve or "h" in c_no_eve
+
+    # Circuit with Eve
+    c_eve = get_qubit_circuit(bit=0, prep_basis=0, meas_basis=0, eve_basis=1, eve_bit=1)
+    assert "Stage A" in c_eve
+    assert "Stage B" in c_eve
+
+
+def test_11_build_table():
+    """11. Verify build_table produces expected DataFrame columns and values."""
+    res_no_eve = run_bb84(n=100, with_eve=False, seed=42)
+    df_no = build_table(res_no_eve)
+    assert len(df_no) == 100
+    assert "Index" in df_no.columns
+    assert "Alice bit" in df_no.columns
+    assert "Alice basis" in df_no.columns
+    assert "Bob basis" in df_no.columns
+    assert "Bob result" in df_no.columns
+    assert "Basis match" in df_no.columns
+    assert "Bit agreement" in df_no.columns
+    assert "Eve basis" not in df_no.columns
+
+    # Verify that mismatch bases have '-' in Bit agreement
+    for _, row in df_no.iterrows():
+        if row["Basis match"] == "✗":
+            assert row["Bit agreement"] == "-"
+        else:
+            assert row["Bit agreement"] in ["✓", "✗"]
+
+    # Table with Eve
+    res_eve = run_bb84(n=100, with_eve=True, seed=42)
+    df_eve = build_table(res_eve)
+    assert "Eve basis" in df_eve.columns
+    assert "Eve result" in df_eve.columns
+
+
+def test_12_same_seed_alice_bob_invariance():
+    """12. Fixed draw order check: Alice's bits, Alice's bases, and Bob's bases
+    must be 100% identical between Without Eve and With Eve for the same seed.
+    """
+    r_no = run_bb84(n=300, with_eve=False, seed=1234)
+    r_eve = run_bb84(n=300, with_eve=True, seed=1234)
+
+    assert np.array_equal(r_no["alice_bits"], r_eve["alice_bits"])
+    assert np.array_equal(r_no["alice_bases"], r_eve["alice_bases"])
+    assert np.array_equal(r_no["bob_bases"], r_eve["bob_bases"])
+
+
+def test_13_boundary_seed_handling():
+    """13. Boundary seed values near MAX_SEED must not raise overflow errors."""
+    boundary_seed = MAX_SEED - 10
+    res = run_bb84(n=100, with_eve=True, seed=boundary_seed)
+    assert res["status"] in ["accept", "abort", "insufficient"]
