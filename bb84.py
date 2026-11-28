@@ -261,4 +261,56 @@ def build_table(result: dict) -> pd.DataFrame:
     
     Shows '-' for bit agreement when bases mismatch.
     """
- 
+    n = result["n_qubits"]
+    alice_bits = result["alice_bits"]
+    alice_bases = result["alice_bases"]
+    bob_bases = result["bob_bases"]
+    bob_bits = result["bob_bits"]
+    with_eve = result["with_eve"]
+    sifted_set = set(result["sifted_idx"])
+    test_set = set(result["test_idx"])
+
+    basis_map = {0: "Z", 1: "X"}
+    alice_bases_str = [basis_map[b] for b in alice_bases]
+    bob_bases_str = [basis_map[b] for b in bob_bases]
+
+    prep_states = [get_state_symbol(b, ba) for b, ba in zip(alice_bits, alice_bases)]
+    basis_match = ["✓" if ab == bb else "✗" for ab, bb in zip(alice_bases, bob_bases)]
+    bit_agreement = [
+        ("✓" if abit == bbit else "✗") if ab == bb else "-"
+        for abit, bbit, ab, bb in zip(alice_bits, bob_bits, alice_bases, bob_bases)
+    ]
+
+    roles = []
+    for i in range(n):
+        if i in test_set:
+            roles.append("🧪 Disclosed Test")
+        elif i in sifted_set:
+            if result["status"] == "accept":
+                roles.append("🔑 Candidate Key")
+            else:
+                roles.append("⚠️ Aborted Key")
+        else:
+            roles.append("Discarded")
+
+    data = {
+        "Index": list(range(n)),
+        "Alice bit": alice_bits,
+        "Alice basis": alice_bases_str,
+        "Prepared State": prep_states,
+    }
+
+    if with_eve:
+        eve_bases = result["eve_bases"]
+        eve_bits = result["eve_bits"]
+        data["Eve basis"] = [basis_map[b] for b in eve_bases]
+        data["Eve result"] = eve_bits
+        data["Eve State"] = [get_state_symbol(b, ba) for b, ba in zip(eve_bits, eve_bases)]
+
+    data["Bob basis"] = bob_bases_str
+    data["Bob result"] = bob_bits
+    data["Basis match"] = basis_match
+    data["Bit agreement"] = bit_agreement
+    data["Protocol Role"] = roles
+
+    return pd.DataFrame(data)

@@ -1,13 +1,17 @@
 # QKey — BB84 Quantum Key Distribution Simulator
 
 > **Explore. Simulate. Detect.**  
-> *Classroom educational simulation of the BB84 Quantum Key Distribution (QKD) protocol using Qiskit.*
+> *Interactive simulation of the BB84 Quantum Key Distribution protocol on Qiskit AerSimulator.*
 
 ---
 
-## Overview
+## What's New in the Enhanced Interface
 
-**QKey** is a lightweight educational Streamlit application that simulates the BB84 quantum key distribution protocol with and without an intercept-resend eavesdropper (Eve). It executes single-qubit quantum circuits using modern Qiskit Aer (`AerSimulator`) to demonstrate quantum measurement, basis sifting, parameter estimation, and disturbance detection.
+* **Modern Dark/Slate Dashboard**: Sleek typography, card-based KPIs, glowing state tags, and clear visual hierarchy.
+* **Qubit & Quantum Circuit Inspector**: Inspect individual single-qubit circuits rendered in text directly from Qiskit Aer, including state preparation, Eve's intercept-resend, and Bob's measurement.
+* **Interactive Bitstream Viewer**: Real-time display of Alice and Bob's distilled candidate key bits formatted in 4-bit nibbles with side-by-side verification.
+* **Dynamic Record Studio**: Instant filtering by *Sifted Only*, *Candidate Key Only*, *Disclosed Test Bits*, or *Disturbed Bits*, with one-click CSV export.
+* **Side-by-Side Analytics**: Visual bar charts for test sample agreement and dual-mode channel disturbance comparison.
 
 ---
 
@@ -16,40 +20,35 @@
 Ensure you have Python 3.10+ installed.
 
 ```bash
-# 1. Create a virtual environment
-python -m venv .venv
-
-# 2. Activate the virtual environment
+# 1. Activate the virtual environment
 # Windows (PowerShell):
 .\.venv\Scripts\Activate.ps1
 # Linux/macOS:
 source .venv/bin/activate
 
-# 3. Install pinned dependencies
+# 2. Install pinned dependencies
 pip install -r requirements.txt
 ```
 
 ---
 
-## Running the App
+## Running the Application
 
 ```bash
 streamlit run app.py
 ```
 
-Open the displayed local URL (typically `http://localhost:8501`) in your web browser.
+Open `http://localhost:8501` in your browser.
 
 ---
 
 ## Running Tests
 
-Run the complete automated test suite with pytest:
+Run the full automated test suite (9 deterministic verification tests):
 
 ```bash
 pytest -v
 ```
-
-All 9 tests use fixed random seeds for deterministic verification of state preparation, measurement statistics, sifting, test sample exclusion, and intercept-resend error rates.
 
 ---
 
@@ -68,7 +67,7 @@ All 9 tests use fixed random seeds for deterministic verification of state prepa
 ## Protocol Limitations & Honest Technical Framing
 
 * **Classroom simulation**: Simulates single-qubit state preparation and projective measurement on an ideal quantum simulator (`AerSimulator`).
-* **Disturbance vs. Eavesdropping**: High Quantum Bit Error Rate (QBER) indicates physical disturbance, which can stem from eavesdropping, environmental decoherence, or hardware noise.
+* **Disturbance vs. Eavesdropping**: High Quantum Bit Error Rate (QBER) indicates physical disturbance, which can stem from eavesdropping, environmental decoherence, or hardware noise. It does not uniquely identify an eavesdropper.
 * **Sample estimation**: QBER is estimated from a disclosed random sample of sifted bits and does not certify absolute channel integrity.
 * **Candidate keys**: Output keys are unamplified candidate keys, not production-grade cryptographic keys.
-* **Excluded stages**: Production QKD requires an authenticated classical channel, information reconciliation (error correction), and privacy amplification, which are outside the educational scope of this simulator.
+* **Excluded stages**: Production QKD requires an authenticated classical channel, information reconciliation (error correction), and privacy amplification.
